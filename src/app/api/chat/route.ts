@@ -9,6 +9,7 @@ import { isPermissionMode } from "@/lib/modes";
 import { getSettings } from "@/lib/settings";
 import { worktreeArgs } from "@/lib/worktree";
 import { setArchived } from "@/lib/archive";
+import { cliCommand } from "@/lib/commands";
 import type { ChatMessage } from "@/lib/types";
 import { getProvider } from "@/lib/providers";
 
@@ -45,7 +46,8 @@ export async function POST(req: Request) {
   const extra = await lensPluginArgs(settings);
   const reply = (parentId: string | null) => async (blocks: ChatMessage["blocks"]) =>
     ({ id: randomUUID(), parentId, role: "assistant", blocks, timestamp: new Date().toISOString() }) satisfies ChatMessage;
-  const content = userContent(body.prompt, images);
+  // "/ce:plan …" runs the skill, as it does in the terminal (see cliCommand).
+  const content = async (cwd: string | null) => userContent(await cliCommand(body.prompt, cwd), images);
 
   if (!body.sessionId) {
     const cwd = await resolveDir(body.cwd ?? "");
@@ -60,7 +62,7 @@ export async function POST(req: Request) {
     }
     // Keep it on the sidebar after the reply, when its process has exited.
     const proc = await (await getProvider()).openSession({ sessionId: null, cwd, mode, model, extra: [...extra, ...wt], onSession: (id) => void markRecent(id) });
-    return turnResponse(proc, content, req.signal, reply(null));
+    return turnResponse(proc, await content(cwd), req.signal, reply(null));
   }
 
   const session = await (await getProvider()).getSession(body.sessionId);
@@ -78,5 +80,5 @@ export async function POST(req: Request) {
   await setArchived(session.id, false); // writing in an archived session brings it back
 
   const proc = await (await getProvider()).openSession({ sessionId: session.id, cwd: session.cwd, mode, model, extra });
-  return turnResponse(proc, content, req.signal, reply(session.messages.at(-1)?.id ?? null));
+  return turnResponse(proc, await content(session.cwd), req.signal, reply(session.messages.at(-1)?.id ?? null));
 }

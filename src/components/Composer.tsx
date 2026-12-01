@@ -66,9 +66,10 @@ export function Composer({ placeholder, running, disabled, onSend, onStop, input
   const matches = useMemo(() => {
     if (query === undefined || menuClosed) return [];
     const q = query.toLowerCase();
-    const starts = commands.filter((c) => c.name.toLowerCase().startsWith(q));
-    const has = commands.filter((c) => !c.name.toLowerCase().startsWith(q) && `${c.name} ${c.description}`.toLowerCase().includes(q));
-    return [...starts, ...has].slice(0, 50);
+    const begins = (c: SlashCommand) => c.name.toLowerCase().startsWith(q) || !!c.alias?.toLowerCase().startsWith(q);
+    const starts = commands.filter(begins);
+    const has = commands.filter((c) => !begins(c) && `${c.name} ${c.alias ?? ""} ${c.description}`.toLowerCase().includes(q));
+    return [...starts, ...has]; // all of them, like the terminal: "/" alone lists every command and skill
   }, [commands, query, menuClosed]);
   useEffect(() => setPick(0), [query]);
 
@@ -139,6 +140,8 @@ export function Composer({ placeholder, running, disabled, onSend, onStop, input
               )}
               <span className="min-w-0">
                 <span className="font-mono text-xs">/{c.name}</span>
+                {c.alias && <span className="ml-2 font-mono text-[0.7rem] text-muted">/{c.alias}</span>}
+                {c.hint && <span className="ml-2 text-[0.7rem] text-muted">{c.hint}</span>}
                 {c.description && <span className="line-clamp-1 text-xs text-muted">{c.description}</span>}
               </span>
             </button>
