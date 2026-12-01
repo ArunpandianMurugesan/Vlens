@@ -56,12 +56,15 @@ export interface Limits {
   updatedAt: string | null;
   contextWindows: Record<string, number>; // model -> context window size
   commands?: Record<string, string[]>; // folder -> slash commands the CLI offered there
+  skills?: string[]; // which of those commands are skills, in any folder
 }
 
 export interface SlashCommand {
   name: string;
   description: string;
   kind: "skill" | "command";
+  alias?: string; // the short name the terminal also takes, e.g. "ce:plan" for "compound-engineering:ce-plan"
+  hint?: string; // what to type after it, e.g. "[feature idea or problem to explore]"
 }
 
 export interface ActiveInfo {

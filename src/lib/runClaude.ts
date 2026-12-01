@@ -4,6 +4,7 @@ import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
+import { recordCommandInfo } from "./commands";
 import { trackRun } from "./lensRuns";
 import { recordEvent } from "./limits";
 import { noteAsk, settle, waitForDecision } from "./permissions";
@@ -69,7 +70,7 @@ export class ClaudeProc {
   private waiting: { go: () => void; drop: () => void }[] = [];
   private tasks = new Map<string, TaskInfo>(); // sub-agents and background commands
   private asks = new Map<string, Extract<AgentEvent, { type: "permission" }>>(); // questions still waiting on you
-  private controls = new Map<string, (ok: boolean) => void>(); // our control requests, by id
+  private controls = new Map<string, (reply: any) => void>(); // our control requests, by id; null if it failed
   private exitListeners: (() => void)[] = [];
 
   constructor(
@@ -120,6 +121,9 @@ export class ClaudeProc {
     this.child.stderr.on("data", (c: Buffer) => (this.stderr = (this.stderr + c.toString()).slice(-16_000)));
     this.child.on("error", (err) => this.exit(`Could not start claude: ${err.message}`));
     this.child.on("close", (code) => this.exit(code === 0 ? null : this.stderr.trim() || `claude exited with code ${code}`));
+    // The CLI's slash commands with their descriptions, for the "/" menu (the
+    // SDK asks for these first, too). Startup hooks can be slow, so wait longer.
+    void this.request({ subtype: "initialize" }, 60_000).then((r) => r && recordCommandInfo(r.commands));
   }
 
   // Whether nothing is going on: no reply, no background work, no open question.
@@ -199,12 +203,17 @@ export class ClaudeProc {
 
   // A control request to the CLI (interrupt, set_permission_mode, set_model). Resolves to whether it worked.
   control(request: Record<string, unknown>): Promise<boolean> {
+    return this.request(request).then((r) => r !== null);
+  }
+
+  // A control request; resolves to the CLI's reply, or null if it failed.
+  private request(request: Record<string, unknown>, ms = 10_000): Promise<any> {
     return new Promise((resolve) => {
-      if (this.exited) return resolve(false);
+      if (this.exited) return resolve(null);
       const id = randomUUID();
       this.controls.set(id, resolve);
       this.write({ type: "control_request", request_id: id, request });
-      setTimeout(() => this.controls.delete(id) && resolve(false), 10_000);
+      setTimeout(() => this.controls.delete(id) && resolve(null), ms);
     });
   }
 
@@ -239,7 +248,7 @@ export class ClaudeProc {
     this.exited = true;
     this.exitError = error;
     for (const id of this.asks.keys()) settle(id, "deny"); // the run ended; drop open questions
-    for (const r of this.controls.values()) r(false);
+    for (const r of this.controls.values()) r(null);
     this.controls.clear();
     for (const t of this.tasks.values()) if (t.status === "running") t.status = "killed";
     this.endTurn(error ?? undefined);
@@ -259,7 +268,7 @@ export class ClaudeProc {
       const done = this.controls.get(r?.request_id);
       if (done) {
         this.controls.delete(r.request_id);
-        done(r.subtype === "success");
+        done(r.subtype === "success" ? (r.response ?? {}) : null);
       }
       return;
     }

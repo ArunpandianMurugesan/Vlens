@@ -26,8 +26,11 @@ export function recordEvent(ev: any) {
     // Leave out ones that only work in a real terminal, and internal ones.
     const terminalOnly = new Set<string>(ev.terminal_slash_commands ?? []);
     const cmds = (ev.slash_commands as string[]).filter((c) => !terminalOnly.has(c) && !c.startsWith("__"));
+    const skills: string[] = Array.isArray(ev.skills) ? ev.skills.filter((n: unknown) => typeof n === "string") : [];
     void store.update((s) => {
       s.commands = { ...s.commands, [ev.cwd]: cmds };
+      // Which commands are skills (bundled ones too), for the menu's icon.
+      if (skills.length) s.skills = [...new Set([...(s.skills ?? []), ...skills])];
     });
   } else if (ev.type === "rate_limit_event") {
     const u = ev.rate_limit_info?.unifiedWindows;

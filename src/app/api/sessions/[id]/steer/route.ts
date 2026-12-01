@@ -1,3 +1,4 @@
+import { cliCommand } from "@/lib/commands";
 import { parseImages } from "@/lib/images";
 import { getProvider } from "@/lib/providers";
 import { userContent } from "@/lib/runClaude";
@@ -14,7 +15,10 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   const parsed = parseImages(body.images);
   if ("error" in parsed) return Response.json({ error: parsed.error }, { status: 400 });
   if (!body.prompt?.trim() && !parsed.images.length) return Response.json({ error: "prompt required" }, { status: 400 });
-  return (await getProvider()).steer(id, userContent(body.prompt ?? "", parsed.images))
+  const provider = await getProvider();
+  let prompt = body.prompt ?? "";
+  if (prompt.startsWith("/")) prompt = await cliCommand(prompt, (await provider.getSession(id))?.cwd); // "/ce:plan", as in the terminal
+  return provider.steer(id, userContent(prompt, parsed.images))
     ? Response.json({ ok: true })
     : Response.json({ error: "Claude isn't working in this session right now." }, { status: 409 });
 }
