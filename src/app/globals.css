@@ -228,6 +228,7 @@ body {
 @media (min-width: 768px) {
   .lens-sidebar {
     transition: transform 200ms ease;
+    width: var(--sidebar-w, 18rem); /* dragged wider/narrower (lib/resize.ts) */
   }
   :root[data-sidebar="hiding"] .lens-sidebar,
   :root[data-sidebar="showing"] .lens-sidebar {

@@ -1,15 +1,16 @@
 "use client";
 
-import { CornerDownRight, Layers, X } from "lucide-react";
-import { useEffect, useMemo, useRef } from "react";
+import { CornerDownRight, Layers, Reply, X } from "lucide-react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { ToolRun, TreeChat } from "@/hooks/useTreeChat";
-import type { ImageInput, SubThread } from "@/lib/types";
+import type { ChatMessage, ImageInput, SubThread } from "@/lib/types";
 import { Composer } from "./Composer";
 import { CwdContext } from "./FileContext";
-import { liveMessage, MessageBubble } from "./MessageBubble";
+import { liveMessage, MessageBubble, messageText } from "./MessageBubble";
 import { RunActivity } from "./RunActivity";
 import { PermissionCard } from "./PermissionCard";
 import { TerminalConsole } from "./TerminalConsole";
+import { withQuote } from "@/lib/reply";
 
 const QUICK = ["Explain this simply", "Show me where this is in the code", "Why is it done this way?", "What could go wrong here?"];
 
@@ -50,8 +51,17 @@ export function SubAgentPanel({ thread, depth, chat }: Props) {
     return live ? [...out, ...live.tools] : out;
   }, [thread.messages, live]);
 
+  // Replying to one earlier answer in this thread: it goes in front of what you type, quoted.
+  const [replyTo, setReplyTo] = useState<{ id: string; text: string } | null>(null);
+  const reply = (m: ChatMessage) => {
+    setReplyTo({ id: m.id, text: messageText(m) });
+    inputRef.current?.focus();
+  };
+
   const submit = (text: string, images: ImageInput[] = []) => {
-    if (!running) chat.send(thread.id, text, images);
+    if (running) return;
+    chat.send(thread.id, replyTo ? withQuote(replyTo.text, text) : text, images);
+    setReplyTo(null);
   };
 
   return (
@@ -78,7 +88,7 @@ export function SubAgentPanel({ thread, depth, chat }: Props) {
       <div ref={scroller} className="flex-1 space-y-5 overflow-y-auto px-4 py-4 scroll-thin">
         {thread.messages.length === 0 && !live && (
           <div className="space-y-2">
-            <p className="text-sm text-muted">Ask anything about this snippet. The agent can read files in this project, but won’t change them.</p>
+            <p className="text-sm text-muted">Ask anything about this. The agent can read files in this project, but won’t change them.</p>
             <div className="flex flex-wrap gap-1.5">
               {QUICK.map((q) => (
                 <button
@@ -103,6 +113,7 @@ export function SubAgentPanel({ thread, depth, chat }: Props) {
             childThreads={chat.threadsFrom(thread.id, m.id)}
             activeThreadIds={active}
             onOpenThread={chat.openThread}
+            onReply={reply}
           />
         ))}
         {live && (
@@ -121,9 +132,19 @@ export function SubAgentPanel({ thread, depth, chat }: Props) {
       </div>
 
       <div className="px-3 pb-3 pt-1">
+        {replyTo && (
+          <div className="mb-1.5 flex items-center gap-2 rounded-lg border border-line bg-sunken px-2.5 py-1.5 text-xs text-muted">
+            <Reply size={12} className="shrink-0 text-accent" />
+            <span className="shrink-0 font-medium text-ink">Replying to</span>
+            <span className="min-w-0 flex-1 truncate">{replyTo.text}</span>
+            <button onClick={() => setReplyTo(null)} className="shrink-0 rounded p-0.5 hover:bg-panel hover:text-ink" aria-label="Cancel reply">
+              <X size={12} />
+            </button>
+          </div>
+        )}
         <Composer
           inputRef={inputRef}
-          placeholder={thread.messages.length ? "Follow up…" : "Ask about this snippet…"}
+          placeholder={thread.messages.length ? "Follow up…" : "Ask about this…"}
           running={running}
           onSend={submit}
           onStop={() => chat.stop(thread.id)}
@@ -136,3 +157,4 @@ export function SubAgentPanel({ thread, depth, chat }: Props) {
     </CwdContext.Provider>
   );
 }
+

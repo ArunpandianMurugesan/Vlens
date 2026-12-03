@@ -1,6 +1,6 @@
 "use client";
 
-import { BellRing, Bot, Brain, Check, ChevronRight, CircleSlash, CornerDownRight, ExternalLink, Loader2, Sparkles, Terminal, XCircle } from "lucide-react";
+import { BellRing, Bot, Brain, Check, ChevronRight, CircleSlash, CornerDownRight, ExternalLink, Loader2, Reply, Sparkles, Terminal, XCircle } from "lucide-react";
 import { useMemo, useRef, useState } from "react";
 import type { LiveRun, ToolRun } from "@/hooks/useTreeChat";
 import { useSnippetHighlights } from "@/lib/highlight";
@@ -230,7 +230,7 @@ function UserText({ text }: { text: string }) {
   const pastes = parts.filter((p) => p.kind === "paste");
   return (
     <>
-      {parts.map((p, i) => (p.kind === "text" ? <LongText key={i} text={p.text} /> : null))}
+      {parts.map((p, i) => (p.kind === "text" ? <QuotedText key={i} text={p.text} first={i === 0} /> : null))}
       {pastes.length > 0 && (
         <div className="mt-1.5 flex flex-wrap justify-end gap-1.5 whitespace-normal">
           {parts.map((p, i) => (p.kind === "paste" ? <PastedCard key={i} text={p.text} open={open === i} onClick={() => setOpen((v) => (v === i ? null : i))} /> : null))}
@@ -241,6 +241,20 @@ function UserText({ text }: { text: string }) {
           <PastedText text={parts[open].text} />
         </div>
       )}
+    </>
+  );
+}
+
+// A reply starts with the answer it replies to as "> " lines (SubAgentPanel): show those as a small quote.
+function QuotedText({ text, first }: { text: string; first: boolean }) {
+  const lines = text.split("\n");
+  const n = first ? lines.findIndex((l) => !l.startsWith(">")) : 0;
+  if (n <= 0) return <LongText text={text} />;
+  const quoted = lines.slice(0, n).map((l) => l.replace(/^> ?/, "")).join("\n");
+  return (
+    <>
+      <span className="mb-1.5 line-clamp-3 border-l-2 border-accent pl-2 text-sm text-muted">{quoted}</span>
+      <LongText text={lines.slice(n).join("\n").trim()} />
     </>
   );
 }
@@ -299,6 +313,8 @@ interface Props {
   streaming?: boolean;
   compact?: boolean;
   stopped?: boolean; // the turn is over: a tool call still waiting never finished
+  onReply?: (m: ChatMessage) => void; // a Reply button under Claude's answer
+  replyLabel?: string;
 }
 
 export function MessageBubble({
@@ -310,6 +326,8 @@ export function MessageBubble({
   streaming,
   compact,
   stopped,
+  onReply,
+  replyLabel = "Reply",
 }: Props) {
   const textRef = useRef<HTMLDivElement>(null);
   const pieces = useMemo(() => groupBlocks(message.blocks, stopped), [message.blocks, stopped]);
@@ -353,8 +371,9 @@ export function MessageBubble({
   }
 
   const Icon = message.role === "sub-agent" ? Sparkles : Bot;
+  const canReply = !!onReply && !streaming && pieces.some((p) => p.type === "text");
   return (
-    <div className="flex gap-3">
+    <div className="group/msg flex gap-3">
       {/* Claude's replies are plain text, like the design; a sub-agent's keep their mark. */}
       {!compact && message.role === "sub-agent" && (
         <div className="mt-0.5 flex h-7 w-7 shrink-0 items-center justify-center rounded-full bg-accent-soft text-accent">
@@ -394,6 +413,16 @@ export function MessageBubble({
           {streaming && pieces.at(-1)?.type !== "text" && <span className="caret text-sm text-muted" />}
         </div>
 
+        {canReply && (
+          // Shown on hover (and to the keyboard), so it doesn't clutter every answer.
+          <button
+            data-no-select
+            onClick={() => onReply!(message)}
+            className="flex items-center gap-1 rounded-md px-1.5 py-0.5 text-xs text-muted opacity-0 transition hover:bg-sunken hover:text-accent focus-visible:opacity-100 group-hover/msg:opacity-100"
+          >
+            <Reply size={12} /> {replyLabel}
+          </button>
+        )}
         {childThreads.length > 0 && (
           <div className="flex flex-wrap gap-1.5 pt-1">
             {childThreads.map((t) => {

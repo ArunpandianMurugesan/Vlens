@@ -3,9 +3,10 @@
 import "@xterm/xterm/css/xterm.css";
 import type { FitAddon } from "@xterm/addon-fit";
 import type { ITheme, Terminal } from "@xterm/xterm";
-import { FolderOpen, Loader2, RotateCcw, X } from "lucide-react";
+import { FolderOpen, Loader2, PanelBottom, PanelRight, RotateCcw, X } from "lucide-react";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 import { currentProfile, DEFAULT_FONT, profileColors, subscribeProfiles } from "@/lib/termProfiles";
+import { setDock, useDock } from "@/lib/resize";
 import { useFiles } from "./FileContext";
 
 // A real shell beside the chat (like the file panel). Each session gets its own
@@ -357,6 +358,7 @@ export function TerminalPanel({ owner, cwd }: { owner: string; cwd: string | nul
   const folder = cwd ?? "~";
   const shell = shellFor(owner, cwd);
   useShellIn(shell, box);
+  const dock = useDock();
 
   const restart = () => {
     const id = ids()[owner];
@@ -377,6 +379,15 @@ export function TerminalPanel({ owner, cwd }: { owner: string; cwd: string | nul
           <span className="truncate">{folder}</span>
         </span>
         <span className="ml-auto" />
+        {/* Wide windows only: on a phone-width one it covers the chat either way. */}
+        <button
+          className={`${icon} hidden md:block`}
+          onClick={() => setDock(dock === "right" ? "bottom" : "right")}
+          title={dock === "right" ? "Move the terminal under the chat" : "Move the terminal to the right"}
+          aria-label={dock === "right" ? "Dock terminal at the bottom" : "Dock terminal on the right"}
+        >
+          {dock === "right" ? <PanelBottom size={13} /> : <PanelRight size={13} />}
+        </button>
         <button className={icon} onClick={restart} title="End this shell and start a new one" aria-label="Restart terminal">
           <RotateCcw size={13} />
         </button>

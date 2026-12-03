@@ -21,6 +21,7 @@ import { HistoryView } from "@/components/HistoryView";
 import { SpaceRail } from "@/components/SpaceRail";
 import { type Go, QuickSwitcher } from "@/components/QuickSwitcher";
 import { useMenu } from "@/lib/menu";
+import { clamp, readNum, startDrag, TERM_H_KEY, TERM_W_KEY, useDock, writeNum } from "@/lib/resize";
 import { Inspector, useInspector } from "@/components/Inspector";
 import { LensSettingsContext } from "@/components/LensSettings";
 import { useReviewAlerts } from "@/hooks/useReviewAlerts";
@@ -335,7 +336,6 @@ export default function Home() {
 function ChatWithFiles({ chat, onMenu, compact }: { chat: ReturnType<typeof useTreeChat>; onMenu: () => void; compact?: boolean }) {
   const files = useFiles()!;
   const showFiles = files.tabs.length > 0;
-  const open = showFiles || files.terminal;
   const [inspector] = useInspector();
   const cwd = chat.session?.cwd ?? chat.draft?.cwd ?? null;
   // A command only the CLI's own screen can run (/permissions, /rewind…): hand
@@ -366,39 +366,91 @@ function ChatWithFiles({ chat, onMenu, compact }: { chat: ReturnType<typeof useT
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [files]);
+  // The terminal sits on the right (with the files, above it) or under the chat.
+  const dock = useDock();
+  const termHere = files.terminal && (!chat.activeId || chat.session?.id === chat.activeId);
+  const terminal = termHere ? (
+    <TerminalPanel owner={chat.activeId ?? `folder:${cwd ?? "~"}`} cwd={cwd} />
+  ) : (
+    // Wait for the session to load, so its shell starts in the session's folder.
+    <div className="h-full bg-term-profile" />
+  );
+  const bottom = files.terminal && dock === "bottom";
+  const side = showFiles || (files.terminal && dock === "right");
+  const maxed = showFiles && files.maximized;
+  // Dragged sizes: the side panel's width, the bottom terminal's height (px; null = default).
+  const [sideW, setSideW] = useState(() => readNum(TERM_W_KEY));
+  const [termH, setTermH] = useState(() => readNum(TERM_H_KEY));
+  const row = useRef<HTMLDivElement>(null);
+  const col = useRef<HTMLDivElement>(null);
+  const dragSide = (e: React.PointerEvent) => {
+    const box = row.current!.getBoundingClientRect();
+    let w: number | null = null;
+    startDrag(e, "col-resize", (x) => setSideW((w = clamp(box.right - x, 320, Math.max(320, box.width - 360)))), () => w && writeNum(TERM_W_KEY, w));
+  };
+  const dragBottom = (e: React.PointerEvent) => {
+    const box = col.current!.getBoundingClientRect();
+    let h: number | null = null;
+    startDrag(e, "row-resize", (_, y) => setTermH((h = clamp(box.bottom - y, 120, Math.max(120, box.height - 160)))), () => h && writeNum(TERM_H_KEY, h));
+  };
   return (
     // An open sub-agent sheet covers the right side on wide screens: move the
     // chat and its file/terminal pane left of it, so neither hides under it.
-    <div className={`flex min-w-0 flex-1 transition-[padding] duration-300 ${chat.stack.length ? "xl:pr-[560px]" : ""}`}>
-      <div className={`min-w-0 flex-1 ${showFiles && files.maximized ? "hidden" : "flex"}`}>
-        <ChatWindow chat={chat} onMenu={onMenu} compact={compact} />
+    <div ref={row} className={`flex min-w-0 flex-1 transition-[padding] duration-300 ${chat.stack.length ? "xl:pr-[560px]" : ""}`}>
+      <div ref={col} className={`min-w-0 flex-1 flex-col ${maxed ? "hidden" : "flex"}`}>
+        <div className="flex min-h-0 flex-1">
+          <ChatWindow chat={chat} onMenu={onMenu} compact={compact} />
+        </div>
+        {bottom && (
+          // Under the chat; covers it on a phone-width window.
+          <div
+            className="fixed inset-0 z-40 flex flex-col md:relative md:inset-auto md:z-auto md:h-[var(--term-h)] md:shrink-0 md:border-t md:border-line"
+            style={{ "--term-h": termH ? `${termH}px` : "40%" } as React.CSSProperties}
+          >
+            <Splitter dir="row" onPointerDown={dragBottom} onReset={() => (setTermH(null), writeNum(TERM_H_KEY, null))} />
+            <div className="min-h-0 flex-1">{terminal}</div>
+          </div>
+        )}
       </div>
       {/* Its inspector, when nothing else is open beside the chat. */}
-      {!open && inspector && chat.session && <Inspector chat={chat} />}
-      {open && (
+      {!side && inspector && chat.session && <Inspector chat={chat} />}
+      {side && (
         <div
-          className={`fixed inset-0 z-40 flex flex-col border-l border-line md:static md:z-auto ${
-            showFiles && files.maximized ? "md:flex-1" : "md:w-[46%] md:min-w-[380px] md:max-w-[900px] md:shrink-0"
+          className={`fixed inset-0 z-40 flex flex-col border-l border-line md:relative md:z-auto ${
+            maxed ? "md:flex-1" : sideW ? "md:w-[var(--side-w)] md:shrink-0" : "md:w-[46%] md:min-w-[380px] md:max-w-[900px] md:shrink-0"
           }`}
+          style={sideW ? ({ "--side-w": `${sideW}px` } as React.CSSProperties) : undefined}
         >
+          {!maxed && <Splitter dir="col" onPointerDown={dragSide} onReset={() => (setSideW(null), writeNum(TERM_W_KEY, null))} />}
           {showFiles && (
-            <div className={`min-h-0 ${files.terminal ? "h-[55%] border-b border-line" : "flex-1"}`}>
+            <div className={`min-h-0 ${files.terminal && dock === "right" ? "h-[55%] border-b border-line" : "flex-1"}`}>
               <FileViewer />
             </div>
           )}
-          {files.terminal && (
-            <div className="min-h-0 flex-1">
-              {/* Wait for the session to load, so its shell starts in the session's folder. */}
-              {!chat.activeId || chat.session?.id === chat.activeId ? (
-                <TerminalPanel owner={chat.activeId ?? `folder:${cwd ?? "~"}`} cwd={cwd} />
-              ) : (
-                <div className="h-full bg-term-profile" />
-              )}
-            </div>
-          )}
+          {files.terminal && dock === "right" && <div className="min-h-0 flex-1">{terminal}</div>}
         </div>
       )}
     </div>
+  );
+}
+
+// A thin drag handle on a panel's left edge (col) or top edge (row). Wide
+// windows only; double-click goes back to the default size.
+function Splitter({ dir, onPointerDown, onReset }: { dir: "col" | "row"; onPointerDown: (e: React.PointerEvent) => void; onReset: () => void }) {
+  return (
+    <div
+      role="separator"
+      aria-orientation={dir === "col" ? "vertical" : "horizontal"}
+      aria-label={dir === "col" ? "Resize side panel" : "Resize terminal"}
+      title="Drag to resize · double-click to reset"
+      onPointerDown={onPointerDown}
+      onDoubleClick={onReset}
+      className={`absolute z-20 hidden after:absolute after:transition-colors hover:after:bg-accent/50 md:block ${
+        dir === "col"
+          ? "inset-y-0 -left-1 w-2 cursor-col-resize after:inset-y-0 after:left-[3px] after:w-0.5"
+          : "inset-x-0 -top-1 h-2 cursor-row-resize after:inset-x-0 after:top-[3px] after:h-0.5"
+      }`}
+    />
   );
 }
 

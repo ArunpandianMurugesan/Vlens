@@ -33,6 +33,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { forkSession } from "@/lib/fork";
 import { setCollapsed, toggleSidebar, useSidebarCollapsed } from "@/lib/sidebar";
+import { setSidebarWidth, SIDEBAR_W, startDrag } from "@/lib/resize";
 import type { Review } from "@/hooks/useReview";
 import type { TreeChat } from "@/hooks/useTreeChat";
 import { ReviewSidebar, ReviewSidebarTitle } from "./ReviewSidebar";
@@ -392,7 +393,7 @@ export function Sidebar({
         className={`fixed inset-0 z-30 bg-black/30 transition-opacity md:hidden ${open ? "opacity-100" : "pointer-events-none opacity-0"}`}
       />
       <aside
-        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-line bg-sunken lens-sidebar transition-transform md:static md:translate-x-0 ${
+        className={`fixed inset-y-0 left-0 z-40 flex w-72 shrink-0 flex-col border-r border-line bg-sunken lens-sidebar transition-transform md:relative md:translate-x-0 ${
           open ? "translate-x-0" : "-translate-x-full"
         }`}
       >
@@ -584,6 +585,21 @@ export function Sidebar({
             </button>
           </div>
         )}
+
+        {/* Drag the right edge to make it wider or narrower; double-click for the default. */}
+        <div
+          role="separator"
+          aria-orientation="vertical"
+          aria-label="Resize sidebar"
+          title="Drag to resize · double-click to reset"
+          onPointerDown={(e) => {
+            const left = e.currentTarget.parentElement!.getBoundingClientRect().left;
+            let w = 0;
+            startDrag(e, "col-resize", (x) => setSidebarWidth((w = x - left)), () => w && setSidebarWidth(w, true));
+          }}
+          onDoubleClick={() => setSidebarWidth(SIDEBAR_W.def, true)}
+          className="absolute inset-y-0 -right-1 z-10 hidden w-2 cursor-col-resize after:absolute after:inset-y-0 after:left-[3px] after:w-0.5 after:transition-colors hover:after:bg-accent/50 md:block"
+        />
       </aside>
     </>
   );
