@@ -17,7 +17,13 @@ function localHref(href: string | undefined): string | null {
   if (!href) return null;
   if (href.startsWith("file://")) return href.slice(7);
   if (/^[a-z][a-z0-9+.-]*:/i.test(href) || href.startsWith("#")) return null; // http:, mailto:, anchors
-  return PATH.test(decodeURI(href)) || href.startsWith("/") || href.startsWith("~/") ? decodeURI(href) : null;
+  let path: string;
+  try {
+    path = decodeURI(href);
+  } catch {
+    path = href; // a bare "%" (e.g. "50%off.md") isn't valid encoding; use it as written
+  }
+  return PATH.test(path) || href.startsWith("/") || href.startsWith("~/") ? path : null;
 }
 
 function FileLink({ path, children, code }: { path: string; children: ReactNode; code?: boolean }) {

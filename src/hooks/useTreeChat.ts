@@ -619,9 +619,10 @@ export function useTreeChat() {
             return n;
           });
         await readRun(res, patchLive, {
-          session: (sid) => setThreads((p) => ({ ...p, [threadId]: { ...p[threadId], claudeSessionId: sid } })),
+          // The thread is gone if the user switched sessions mid-reply: drop the update.
+          session: (sid) => setThreads((p) => (p[threadId] ? { ...p, [threadId]: { ...p[threadId], claudeSessionId: sid } } : p)),
           done: (m) => {
-            setThreads((p) => ({ ...p, [threadId]: { ...p[threadId], messages: [...p[threadId].messages, m] } }));
+            setThreads((p) => (p[threadId] ? { ...p, [threadId]: { ...p[threadId], messages: [...p[threadId].messages, m] } } : p));
             setLive((l) => without(l, threadId));
           },
         });

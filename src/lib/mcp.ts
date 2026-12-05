@@ -94,8 +94,10 @@ export interface AddMcp {
 export async function addMcp(a: AddMcp, cwd: string) {
   const args = ["mcp", "add", "-s", a.scope];
   if (a.transport !== "stdio") args.push("--transport", a.transport);
-  for (const e of a.env) args.push("-e", e);
-  for (const h of a.headers) args.push("--header", h);
+  // "--env=" / "--header=" form: both flags take many values, so "-e K=V name"
+  // would read the server name as another env value.
+  for (const e of a.env) args.push(`--env=${e}`);
+  for (const h of a.headers) args.push(`--header=${h}`);
   args.push(a.name);
   if (a.transport === "stdio") args.push("--", a.target, ...a.args);
   else args.push(a.target);
