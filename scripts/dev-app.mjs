@@ -9,7 +9,10 @@ const root = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const port = 3467;
 const url = `http://127.0.0.1:${port}`;
 
-const dev = spawn("npx", ["next", "dev", "--turbopack", "-H", "127.0.0.1", "-p", String(port)], { cwd: root, stdio: "inherit" });
+// Without React's dev-only async tracing, which grows memory without limit here.
+const preload = `--require ${path.join(root, "scripts", "no-react-async-trace.cjs")}`;
+const env = { ...process.env, NODE_OPTIONS: [process.env.NODE_OPTIONS, preload].filter(Boolean).join(" ") };
+const dev = spawn("npx", ["next", "dev", "--turbopack", "-H", "127.0.0.1", "-p", String(port)], { cwd: root, stdio: "inherit", env });
 let app = null;
 
 const stop = (code = 0) => {
