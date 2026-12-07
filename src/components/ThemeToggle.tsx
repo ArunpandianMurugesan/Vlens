@@ -1,6 +1,7 @@
 "use client";
 
-import { Monitor, Moon, Sun } from "lucide-react";
+import { Monitor, Moon, PanelBottom, PanelRight, Sun } from "lucide-react";
+import { setDock, useDock } from "@/lib/resize";
 import { ACCENTS, setAccent, setThemePref, type ThemePref, useAccent, useThemePref } from "@/lib/theme";
 
 export const THEMES: { id: ThemePref; label: string; icon: typeof Sun }[] = [
@@ -39,6 +40,30 @@ export function ThemePicker() {
           aria-checked={pref === id}
           onClick={() => setThemePref(id)}
           className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 transition ${pref === id ? "bg-panel text-ink shadow-sm" : "text-muted hover:text-ink"}`}
+        >
+          <Icon size={12} /> {label}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+// Where the Terminal panel sits, for Settings (same look as the theme picker).
+export function DockPicker() {
+  const dock = useDock();
+  const opts = [
+    { id: "right", label: "Right", icon: PanelRight },
+    { id: "bottom", label: "Bottom", icon: PanelBottom },
+  ] as const;
+  return (
+    <div className="flex rounded-lg bg-sunken p-0.5 text-xs" role="radiogroup" aria-label="Terminal position">
+      {opts.map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          role="radio"
+          aria-checked={dock === id}
+          onClick={() => setDock(id)}
+          className={`flex items-center gap-1.5 rounded-md px-2.5 py-1 transition ${dock === id ? "bg-panel text-ink shadow-sm" : "text-muted hover:text-ink"}`}
         >
           <Icon size={12} /> {label}
         </button>

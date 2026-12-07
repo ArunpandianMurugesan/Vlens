@@ -35,7 +35,7 @@ import type { Account, HookEntry, McpServer, SetupStatus, Settings, Skill, Updat
 import { MermaidBlock } from "./Mermaid";
 import { WhiteboardBlock } from "./Whiteboard";
 import { TermProfileSettings } from "./TermProfileSettings";
-import { AccentPicker, ThemePicker } from "./ThemeToggle";
+import { AccentPicker, DockPicker, ThemePicker } from "./ThemeToggle";
 
 async function post<T = unknown>(url: string, body: object): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
@@ -1356,6 +1356,9 @@ export function SettingsView({ chat, onBack, initial }: { chat: TreeChat; onBack
             </Row>
             <Row label="Accent colour" hint="Buttons, links, highlights and charts.">
               <AccentPicker />
+            </Row>
+            <Row label="Terminal position" hint="Beside the chat, or under it. The panel header has the same switch.">
+              <DockPicker />
             </Row>
             <Row label="Terminal profile" hint="Colours, font, size and cursor for the Terminal panel and the CLI view. Open terminals change right away.">
               <TermProfileSettings />

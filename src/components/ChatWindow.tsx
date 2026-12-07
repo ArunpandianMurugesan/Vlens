@@ -1,10 +1,11 @@
 "use client";
 
-import { Archive, Check, ChevronDown, Clock, Copy, Eye, GitFork, Loader2, MessageSquare, PanelRight, Pencil, Power, RotateCw, ShieldCheck, ShieldOff, Sparkles, SquareTerminal, Terminal, X } from "lucide-react";
+import { Archive, Check, ChevronDown, Clock, Copy, Eye, GitFork, Loader2, MessageSquare, PanelRight, Pencil, Power, Reply, RotateCw, ShieldCheck, ShieldOff, Sparkles, SquareTerminal, Terminal, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type LiveRun, type RootMode, type TreeChat } from "@/hooks/useTreeChat";
 import { PERMISSION_MODES } from "@/lib/modes";
 import { MODELS } from "@/lib/models";
+import { REPLY_EVENT, type ReplyTo, replyTo, withQuote } from "@/lib/reply";
 import { type SlashUi, slashUi } from "@/lib/slash";
 import type { ImageInput } from "@/lib/types";
 import { Composer } from "./Composer";
@@ -13,7 +14,7 @@ import { FolderChip, lastFolder } from "./FolderChip";
 import { useInspector } from "./Inspector";
 import { forkSession, justForked } from "@/lib/fork";
 import { useMenu } from "@/lib/menu";
-import { liveMessage, MessageBubble } from "./MessageBubble";
+import { liveMessage, MessageBubble, messageText } from "./MessageBubble";
 import { PermissionCard } from "./PermissionCard";
 import { RunActivity } from "./RunActivity";
 import { SlashPanel } from "./SlashPanel";
@@ -176,6 +177,16 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
     return !!ui;
   };
   useEffect(() => setSlash(null), [session?.id]);
+  // Reply: a picked bit of an answer (the selection box, or Reply under an answer)
+  // waits above the box and goes in front of your next message, quoted.
+  const [quote, setQuote] = useState<string | null>(null);
+  const inputRef = useRef<HTMLTextAreaElement>(null);
+  useEffect(() => setQuote(null), [session?.id]);
+  const quoted = (text: string) => {
+    if (!quote) return text;
+    setQuote(null);
+    return withQuote(quote, text);
+  };
   const failed = !!run?.error;
   useEffect(() => {
     if (!replying) setSteered([]);
@@ -192,6 +203,19 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
     }
     setQueue((q) => [...q, { text, images }]);
   };
+  const sendNow = useRef<(text: string) => void>(() => {});
+  sendNow.current = (text) => (replying ? void steer(text, []) : send(text, []));
+  useEffect(() => {
+    if (!session) return;
+    const onReply = (e: Event) => {
+      const r = (e as CustomEvent<ReplyTo>).detail;
+      if (r.prompt) return sendNow.current(withQuote(r.text, r.prompt));
+      setQuote(r.text);
+      inputRef.current?.focus();
+    };
+    window.addEventListener(REPLY_EVENT, onReply);
+    return () => window.removeEventListener(REPLY_EVENT, onReply);
+  }, [session]);
   useEffect(() => {
     if (replying || paused || failed || !queue.length) return;
     const all = queue;
@@ -464,6 +488,7 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
                 childThreads={threadsFrom(null, m.id)}
                 activeThreadIds={active}
                 onOpenThread={openThread}
+                onReply={(msg) => replyTo({ text: messageText(msg) })}
               />
             ))}
             {rootPending && <MessageBubble message={rootPending.message} ctx="live" />}
@@ -619,7 +644,18 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
                 onClose={() => setSlash(null)}
               />
             )}
+            {quote && (
+              <div className="mb-1.5 flex items-center gap-2 rounded-lg border border-line bg-sunken px-2.5 py-1.5 text-xs text-muted">
+                <Reply size={12} className="shrink-0 text-accent" />
+                <span className="shrink-0 font-medium text-ink">Replying to</span>
+                <span className="min-w-0 flex-1 truncate">{quote}</span>
+                <button onClick={() => setQuote(null)} className="shrink-0 rounded p-0.5 hover:bg-panel hover:text-ink" aria-label="Cancel reply">
+                  <X size={12} />
+                </button>
+              </div>
+            )}
             <Composer
+              inputRef={inputRef}
               placeholder={
                 session
                   ? "Reply, or type / for commands"
@@ -629,8 +665,8 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
               }
               disabled={!session && !newDraft?.cwd}
               running={replying}
-              onSend={(text, images) => picked(text, images) || send(text, images)}
-              onQueue={(text, images) => picked(text, images) || void steer(text, images)}
+              onSend={(text, images) => picked(text, images) || send(quoted(text), images)}
+              onQueue={(text, images) => picked(text, images) || void steer(quoted(text), images)}
               onShiftTab={cycleMode}
               cwd={session?.cwd ?? newDraft?.cwd ?? null}
               onStop={() => {
