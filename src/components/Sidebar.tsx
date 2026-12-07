@@ -20,7 +20,6 @@ import {
   Pin,
   PinOff,
   Plus,
-  Power,
   RotateCw,
   Search,
   Settings as SettingsIcon,
@@ -38,7 +37,7 @@ import type { Review } from "@/hooks/useReview";
 import type { TreeChat } from "@/hooks/useTreeChat";
 import { ReviewSidebar, ReviewSidebarTitle } from "./ReviewSidebar";
 import { PlanUsage } from "./Usage";
-import type { SessionSummary } from "@/lib/types";
+import type { ActiveInfo, SessionSummary } from "@/lib/types";
 
 function ago(iso: string) {
   const s = (Date.now() - new Date(iso).getTime()) / 1000;
@@ -74,7 +73,6 @@ type Actions = Pick<
   | "pinSession"
   | "archiveSession"
   | "forgetRecent"
-  | "endSession"
   | "reloadSession"
   | "deleteSession"
   | "limits"
@@ -679,7 +677,22 @@ function Section({ label, count, open, onToggle, action, first }: { label: strin
   );
 }
 
-type Confirm = "end" | "delete" | null;
+type Confirm = "delete" | null;
+
+// Delete ends the Claude that has the session open first, in one click. A
+// desktop-app session can be ended while it's idle, not mid-reply (see endSession).
+export const canEndAndDelete = (a?: ActiveInfo) => !a || a.entrypoint === "cli" || a.status === "idle";
+export const DESKTOP_BUSY = "Claude is working on this in the desktop app. Wait for it to finish first.";
+export function deleteText(a?: ActiveInfo) {
+  const end = !a
+    ? ""
+    : a.byLens
+      ? "Stops Claude's work in it, then "
+      : a.entrypoint === "desktop"
+        ? "Closes it in the desktop app, then "
+        : "Ends the claude running it in a terminal, then ";
+  return `Delete this session? ${end}${end ? "moves" : "Moves"} its files to Vlens's trash folder, so you can get them back.`;
+}
 
 type Forks = { count: number; open: boolean; onToggle: () => void };
 
@@ -771,8 +784,7 @@ function SessionItem({
     else setName(s.title);
   };
 
-  // A desktop-app session can be ended while it's idle, not mid-reply (see endSession).
-  const canEnd = s.active?.entrypoint === "cli" || s.active?.status === "idle";
+  const canDelete = canEndAndDelete(s.active);
   const menuItem = "flex w-full items-center gap-2 px-3 py-1.5 text-left text-xs hover:bg-sunken disabled:opacity-40";
 
   return (
@@ -864,21 +876,9 @@ function SessionItem({
           style={{ right: pos.right, top: pos.top, bottom: pos.bottom }}
           className="no-drag-overlay fixed z-[70] w-56 overflow-hidden rounded-lg border border-line bg-panel py-1 shadow-xl"
         >
-          {confirm === "end" ? (
+          {confirm === "delete" ? (
             <ConfirmBox
-              text={
-                s.active?.entrypoint === "desktop"
-                  ? "Stop the desktop app's claude for this session? The conversation is kept; your next message in the app picks it up again."
-                  : "End the running Claude process for this session? Whatever it's doing in that terminal stops."
-              }
-              action="End session"
-              busy={busy}
-              onYes={() => act(() => actions.endSession(s.id))}
-              onNo={() => setConfirm(null)}
-            />
-          ) : confirm === "delete" ? (
-            <ConfirmBox
-              text="Delete this session? Its files move to Vlens's trash folder, so you can get them back."
+              text={deleteText(s.active)}
               action="Delete"
               busy={busy}
               onYes={() => act(() => actions.deleteSession(s.id))}
@@ -963,20 +963,10 @@ function SessionItem({
                   <SquareTerminal size={13} /> Continue in terminal
                 </button>
               )}
-              {s.active && (
-                <button
-                  className={menuItem}
-                  disabled={!canEnd}
-                  title={canEnd ? undefined : "Claude is working on this in the desktop app. Wait for it to finish first."}
-                  onClick={() => setConfirm("end")}
-                >
-                  <Power size={13} /> End session
-                </button>
-              )}
               <button
                 className={`${menuItem} text-danger`}
-                disabled={!!s.active}
-                title={s.active ? "End the session first" : undefined}
+                disabled={!canDelete}
+                title={canDelete ? undefined : DESKTOP_BUSY}
                 onClick={() => setConfirm("delete")}
               >
                 <Trash2 size={13} /> Delete

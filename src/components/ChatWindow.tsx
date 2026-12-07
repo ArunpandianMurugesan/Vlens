@@ -1,13 +1,13 @@
 "use client";
 
-import { Archive, Check, ChevronDown, Clock, Copy, Eye, GitFork, Loader2, MessageSquare, PanelRight, Pencil, Power, Reply, RotateCw, ShieldCheck, ShieldOff, Sparkles, SquareTerminal, Terminal, X } from "lucide-react";
+import { Archive, Check, ChevronDown, Clock, Eye, GitFork, Loader2, MessageSquare, PanelRight, Pencil, Power, Reply, RotateCw, ShieldCheck, ShieldOff, Sparkles, SquareTerminal, Terminal, Trash2, X } from "lucide-react";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { type LiveRun, type RootMode, type TreeChat } from "@/hooks/useTreeChat";
 import { PERMISSION_MODES } from "@/lib/modes";
 import { MODELS } from "@/lib/models";
 import { REPLY_EVENT, type ReplyTo, replyTo, withQuote } from "@/lib/reply";
 import { type SlashUi, slashUi } from "@/lib/slash";
-import type { ImageInput } from "@/lib/types";
+import type { ActiveInfo, ImageInput } from "@/lib/types";
 import { Composer } from "./Composer";
 import { CwdContext, useFiles } from "./FileContext";
 import { FolderChip, lastFolder } from "./FolderChip";
@@ -20,7 +20,7 @@ import { RunActivity } from "./RunActivity";
 import { SlashPanel } from "./SlashPanel";
 import { lastWorktree, rememberWorktree, WorktreeToggle } from "./WorktreeToggle";
 import { ContextBadge } from "./Usage";
-import { MenuButton } from "./Sidebar";
+import { canEndAndDelete, deleteText, DESKTOP_BUSY, MenuButton } from "./Sidebar";
 import { CliPane, cliEndedRecently, startCli, stopCli, useCliOn } from "./TerminalPanel";
 
 const PAGE = 80; // messages drawn at first in a long session
@@ -89,7 +89,6 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
     if (el && grewFrom.current !== null) el.scrollTop += el.scrollHeight - grewFrom.current;
     grewFrom.current = null;
   }, [limit]);
-  const [copied, setCopied] = useState(false);
   const active = new Set(stack);
 
   // Jump to the latest message on open, then follow new ones only if already at the bottom.
@@ -125,7 +124,6 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
   // Changed by something else just now. Vlens's own Claude writes between replies
   // too (when background work reports back), and that's not "something else".
   // A fork you just made was written by Vlens, not by something else.
-  const resumeCmd = session ? `claude --resume ${session.id}` : "";
   // Messages you send while Claude works wait here and go out together when it's
   // done, like typing ahead in the terminal. Stopping (or an error) pauses them.
   const [queue, setQueue] = useState<{ text: string; images: ImageInput[] }[]>([]);
@@ -295,7 +293,7 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
     <CwdContext.Provider value={session?.cwd ?? newDraft?.cwd ?? null}>
     <main className="@container/chat flex min-w-0 flex-1 flex-col">
       {!compact && (
-      <header className="page-header @container gap-2 bg-bg/80 backdrop-blur">
+      <header className="page-header @container relative z-30 gap-2 bg-bg/80 backdrop-blur">
         <MenuButton onClick={onMenu} />
         {session ? (
           <div className="min-w-[6rem] flex-1">
@@ -352,7 +350,7 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
         {/* The inspector shows context and the terminal on a wide window; these are for narrower ones. */}
         {session && (
           <span className={inspectorShown ? "xl:hidden" : ""}>
-            <ContextBadge ctx={session.context} />
+            <ContextBadge ctx={session.context} sessionId={session.id} />
           </span>
         )}
         {(session || newDraft?.cwd) && files && (
@@ -406,20 +404,7 @@ export function ChatWindow({ chat, onMenu, compact = false }: { chat: TreeChat; 
             )}
           </div>
         )}
-        {session && (
-          <button
-            onClick={() => {
-              navigator.clipboard.writeText(resumeCmd);
-              setCopied(true);
-              setTimeout(() => setCopied(false), 1500);
-            }}
-            title={`Copy: ${resumeCmd}`}
-            aria-label="Copy the resume command"
-            className="hidden shrink-0 rounded-lg border border-line p-1.5 text-muted hover:text-ink @lg:block"
-          >
-            {copied ? <Check size={13} /> : <Copy size={13} />}
-          </button>
-        )}
+        {session && <DeleteSession key={session.id} active={proc} onDelete={() => chat.deleteSession(session.id)} />}
         {session && !files?.tabs.length && !files?.terminal && (
           <button
             onClick={() => setInspector(!inspector)}
@@ -740,5 +725,58 @@ function ModePicker({ mode, cliMode, onChange, header }: { mode: RootMode; cliMo
         ))}
       </select>
     </label>
+  );
+}
+
+// Delete in the header: one click (and a confirm) ends whatever Claude has the
+// session open, then moves it to the trash. Same rules as the sidebar's Delete.
+function DeleteSession({ active, onDelete }: { active?: ActiveInfo; onDelete: () => Promise<void> }) {
+  const [open, setOpen] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const can = canEndAndDelete(active);
+  const go = async () => {
+    setBusy(true);
+    setErr(null);
+    try {
+      await onDelete();
+    } catch (e) {
+      setErr((e as Error).message);
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="relative shrink-0">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        disabled={!can}
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-label="Delete session"
+        title={can ? "Delete session" : DESKTOP_BUSY}
+        className={`rounded-lg p-1.5 disabled:opacity-40 ${open ? "bg-danger/10 text-danger" : "text-muted hover:bg-sunken hover:text-danger"}`}
+      >
+        <Trash2 size={14} />
+      </button>
+      {open && (
+        <div role="dialog" className="absolute right-0 top-9 z-40 w-72 rounded-xl border border-line bg-panel p-3 text-xs shadow-xl">
+          <p className="text-ink">{deleteText(active)}</p>
+          {err && <p className="mt-2 text-danger">{err}</p>}
+          <div className="mt-3 flex justify-end gap-2">
+            <button onClick={() => setOpen(false)} className="rounded-md px-2.5 py-1 text-muted hover:bg-sunken hover:text-ink">
+              Cancel
+            </button>
+            <button
+              autoFocus
+              onClick={() => void go()}
+              disabled={busy}
+              className="flex items-center gap-1.5 rounded-md bg-danger px-2.5 py-1 font-medium text-white hover:opacity-90 disabled:opacity-60"
+            >
+              {busy && <Loader2 size={12} className="animate-spin" />} Delete
+            </button>
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

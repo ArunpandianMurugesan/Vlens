@@ -5,7 +5,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { TreeChat } from "@/hooks/useTreeChat";
 import type { LimitWindow } from "@/lib/types";
 import { useFiles } from "./FileContext";
-import { Ring } from "./Usage";
+import { ContextDetails } from "./Usage";
 
 // The inspector beside a session's chat: how full its context is (and Compact),
 // the files it edited, your plan usage, and its terminal. Toggled from the chat
@@ -34,7 +34,6 @@ export function useInspector() {
   return [on, set] as const;
 }
 
-const k = (n: number) => (n >= 1000 ? `${Math.round(n / 1000)}k` : String(n));
 const until = (unix: number) => {
   const m = Math.round((unix * 1000 - Date.now()) / 60_000);
   return m <= 0 ? "now" : m < 60 ? `${m}m` : m < 1440 ? `${Math.round(m / 60)}h` : `${Math.round(m / 1440)}d`;
@@ -98,18 +97,7 @@ export function Inspector({ chat }: { chat: TreeChat }) {
         <Heading>Context</Heading>
         {ctx ? (
           <>
-            <div className="flex items-center gap-3">
-              <Ring pct={pct} size={36} stroke={4} />
-              <div>
-                <div className="text-sm font-semibold">
-                  {ctx.estimated ? "~" : ""}
-                  {Math.round(pct * 100)}% used
-                </div>
-                <div className="text-xs text-muted">
-                  {k(ctx.used)} of {k(ctx.window)} tokens
-                </div>
-              </div>
-            </div>
+            <ContextDetails sessionId={s.id} version={lastAt} />
             <button
               onClick={() => void runCompact()}
               disabled={compact.busy || busy || !!elsewhere}

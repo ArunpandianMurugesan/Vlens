@@ -8,6 +8,7 @@ import { recordCommandInfo } from "./commands";
 import { trackRun } from "./lensRuns";
 import { recordEvent } from "./limits";
 import { noteAsk, settle, waitForDecision } from "./permissions";
+import type { CliContextUsage } from "./contextUsage";
 import type { AgentEvent, Block, ChatMessage, ImageInput, LiveState, RunStatus, TaskInfo } from "./types";
 
 // What "always allow" would save, worded like the terminal's option. The CLI only
@@ -204,6 +205,11 @@ export class ClaudeProc {
   // A control request to the CLI (interrupt, set_permission_mode, set_model). Resolves to whether it worked.
   control(request: Record<string, unknown>): Promise<boolean> {
     return this.request(request).then((r) => r !== null);
+  }
+
+  // What fills the context window, by category (the CLI's /context). Null if it failed.
+  contextUsage(): Promise<CliContextUsage | null> {
+    return this.request({ subtype: "get_context_usage" });
   }
 
   // A control request; resolves to the CLI's reply, or null if it failed.

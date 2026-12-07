@@ -27,6 +27,11 @@ export function liveState(sessionId: string): LiveState | null {
   return bySession(sessionId)?.proc.snapshot() ?? null;
 }
 
+// The exact context breakdown from the session's open Claude, or null when none is open.
+export async function liveContextUsage(sessionId: string) {
+  return (await bySession(sessionId)?.proc.contextUsage()) ?? null;
+}
+
 // Stops what Claude is doing in this session, a reply or a turn of its own,
 // and denies its open questions (not the process).
 export async function interruptLive(sessionId: string) {

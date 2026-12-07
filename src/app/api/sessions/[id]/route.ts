@@ -42,8 +42,15 @@ export async function PATCH(req: Request, { params }: Ctx) {
   return Response.json({ ok: true });
 }
 
+// One click: ends the Claude that has it open (Vlens's, a terminal's, or an idle
+// desktop app's), then moves its files to the trash.
 export async function DELETE(_req: Request, { params }: Ctx) {
   const { id } = await params;
-  const r = await (await getProvider()).deleteSession(id);
+  const provider = await getProvider();
+  if ((await provider.activeSessions()).has(id)) {
+    const ended = await provider.endSession(id);
+    if (!ended.ok) return Response.json({ error: ended.error }, { status: 409 });
+  }
+  const r = await provider.deleteSession(id);
   return r.ok ? Response.json({ ok: true }) : Response.json({ error: r.error }, { status: r.status });
 }

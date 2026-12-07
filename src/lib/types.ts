@@ -45,6 +45,20 @@ export interface ContextUsage {
   model: string | null;
 }
 
+// What fills the context window, by category, like the CLI's /context.
+export interface ContextRow {
+  id: string; // "messages", "system_tools", "mcp_tools", ...
+  name: string;
+  tokens: number;
+  kind: "used" | "buffer" | "free" | "deferred"; // deferred: loaded only when needed, not in the window
+}
+export interface ContextBreakdown {
+  source: "live" | "estimate"; // estimate: Messages is the session's last total minus a probe's fixed parts
+  used: number;
+  window: number;
+  rows: ContextRow[];
+}
+
 export interface LimitWindow {
   utilization: number; // 0..1
   resetsAt: number; // unix seconds
@@ -261,6 +275,7 @@ export interface PrSummary {
   myReview: string | null;
   changedSinceMyReview: boolean;
   myReviewSha?: string | null; // the commit your last review was on
+  talk?: { count: number; lastBy: string | null; lastAt: string | null }; // comments + reviews, and the latest one's author
   lane: PrLane;
   priority: PrPriority;
   why: string;
