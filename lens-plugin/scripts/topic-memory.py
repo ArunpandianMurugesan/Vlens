@@ -9,8 +9,12 @@ argv[1] is the config file Vlens writes:
 Outside the configured workspace roots it prints nothing and exits 0, so other
 sessions are not touched. Inside a root:
   SessionStart      -> the topic-memory rules, the current time and session id,
-                       the root's MEMORY.md index when started in a subfolder,
-                       and a checkpoint request right after a compaction.
+                       the root's TOPICS.md index, and a checkpoint request
+                       right after a compaction.
+
+The index is TOPICS.md, not MEMORY.md: MEMORY.md belongs to Claude Code's own
+auto memory (keyed on the git repo, so a repo below the root has its own), and
+two systems writing one file in two formats would drift apart.
   UserPromptSubmit  -> the current time, so entries in sessions that run for
                        days are stamped with the real time.
   PreCompact        -> what the compaction summary must keep.
@@ -21,9 +25,10 @@ import re
 import sys
 from datetime import datetime
 
-RULES = """Topic memory is on for this workspace (set up by Vlens).
+RULES = """Topic memory is on for this workspace {root} (set up by Vlens).
 - A topic is a piece of work with a goal that spans sessions (a feature, an investigation, an agent). Tickets live inside a topic.
-- Topic files are `topic-<short-kebab-name>.md` in {memory}. `MEMORY.md` there is the index only: one line per topic, grouped Active / Waiting / Done.
+- Topic files are `topic-<short-kebab-name>.md` in {memory}. `TOPICS.md` there is their index only: one line per topic, grouped Active / Waiting / Done. Always use this folder, even when the session runs in a repo below the workspace.
+- Who owns what: decisions, findings, status and open questions of long-running work go in topic files, not in auto memory. Auto memory (`MEMORY.md` and its files) keeps facts about the user, their feedback and references. Never list topic files in `MEMORY.md`, and never edit `MEMORY.md` as part of topic memory.
 - At the start, match the user's first message to a topic in the index and read that file. Unclear or two matches: ask "Continue <topic> or start a new topic?". No match: ask before creating one.
 - Topic file sections: Status (current state, next step, blocked on what), Decisions (+ why), Findings (+ evidence), Open questions, Tickets & PRs, Sessions.
 - Update the topic file right away, not at the end: after a decision, a confirmed finding, an opened PR or ticket, results a subagent returns, and before switching topics. Distilled facts only, no chat logs. Mark unconfirmed items "assumption".
@@ -35,6 +40,9 @@ STAMP_RULE = (
     "taken from the latest '[topic-memory] Now:' line (never guess the time). When updating an entry keep the old "
     "stamp and add '→ updated <new stamp>'. Add the session id to the topic's Sessions list the first time."
 )
+
+
+INDEX_LIMIT = 8000  # characters of TOPICS.md passed in, so a long index cannot flood the session start
 
 
 def encode(path):
@@ -87,14 +95,21 @@ def main():
     memory = os.path.join(os.path.expanduser("~"), ".claude", "projects", encode(root), "memory")
 
     if event == "SessionStart":
-        parts = [RULES.format(memory=memory + "/")]
+        parts = [RULES.format(root=root, memory=memory + "/")]
         if stamps:
             parts += [STAMP_RULE, f"[topic-memory] Now: {now}"]
-        index = os.path.join(memory, "MEMORY.md")
-        # In the root itself Claude Code loads this index already; in a subfolder it doesn't.
-        if cwd != root and os.path.isfile(index):
+        index = os.path.join(memory, "TOPICS.md")
+        try:
             with open(index, encoding="utf-8") as f:
-                parts.append(f"Started in a subfolder of {root}, so here is its memory index:\n{f.read()}")
+                text = f.read(INDEX_LIMIT + 1)
+        except OSError:
+            text = None
+        if text is None:
+            parts.append("No TOPICS.md yet: no topics in this workspace so far.")
+        else:
+            if len(text) > INDEX_LIMIT:
+                text = text[:INDEX_LIMIT] + "\n[cut here: TOPICS.md is long; move Done topics to the end or trim them]"
+            parts.append(f"Topic index ({index}):\n{text}")
         if checkpoint and data.get("source") == "compact":
             parts.append(
                 "Context was just compacted. Before going on, write any decision, finding or status from the "

@@ -18,9 +18,9 @@ PR Review is now about each PR's **review lifecycle**. Autopilot is gone.
 - A PR's review carries on in its one Review session instead of opening a new tab each time.
 
 **Topic memory** (Settings → Topic memory, off by default)
-- For work that spans many sessions or days: Claude keeps one memory file per topic (`topic-<name>.md` plus a `MEMORY.md` index), loads the matching one when a session starts, and updates it as decisions and findings happen.
+- For work that spans many sessions or days: Claude keeps one memory file per topic (`topic-<name>.md` plus a `TOPICS.md` index; `MEMORY.md` stays with Claude Code's own auto memory), loads the matching one when a session starts, and updates it as decisions and findings happen.
 - **Timestamps**: every entry starts with `[date time TZ · session id]`. A hook gives Claude the real time on each prompt, so sessions open for 10+ days don't stamp their start date.
-- **Workspace folders**: pick a folder like `~/code/org_repos`. Sessions started in it or any repo below it share one memory, including the index.
+- **Workspace folders**: pick a folder like `~/code/org_repos`. Sessions started in it or any repo below it share one memory, including the index, even when a repo below has its own auto memory.
 - **Checkpoint on compact**: the compaction summary keeps unsaved decisions, and Claude writes them to the topic file right after.
 - Three hooks in `~/.claude/settings.json` marked `vlens-memory`, so they also work in terminal sessions; they do nothing outside the chosen folders. Needs `python3`.
 

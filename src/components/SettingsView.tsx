@@ -463,7 +463,17 @@ function MemorySection() {
   const [st, setSt] = useState<MemoryStatus | null>(null);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState<string | null>(null);
-  const load = useCallback(() => fetch("/api/memory").then((r) => r.json()).then(setSt), []);
+  const load = useCallback(async () => {
+    setErr(null);
+    try {
+      const res = await fetch("/api/memory");
+      const d = await res.json();
+      if (!res.ok) throw new Error(d?.error ?? res.statusText);
+      setSt(d);
+    } catch (e) {
+      setErr(`Couldn't load topic memory: ${(e as Error).message}`);
+    }
+  }, []);
   useEffect(() => void load(), [load]);
 
   const save = async (patch: Partial<MemoryConfig>) => {
@@ -485,7 +495,17 @@ function MemorySection() {
     if (p && st && !st.config.roots.includes(p)) await save({ roots: [...st.config.roots, p] });
   };
 
-  if (!st) return <Loader2 size={16} className="animate-spin text-muted" />;
+  if (!st)
+    return err ? (
+      <div className="space-y-2">
+        <Err msg={err} />
+        <button className={btn} onClick={() => void load()}>
+          <RefreshCw size={12} /> Try again
+        </button>
+      </div>
+    ) : (
+      <Loader2 size={16} className="animate-spin text-muted" />
+    );
   const c = st.config;
   return (
     <Section
@@ -523,7 +543,7 @@ function MemorySection() {
                 <div className="truncate font-mono text-xs">{r.root}</div>
                 <div className="text-xs text-muted">
                   {!r.exists ? "Folder not found" : r.topics ? `${r.topics} topic${r.topics === 1 ? "" : "s"}` : "No topics yet"}
-                  {r.hasIndex ? " · has MEMORY.md" : ""}
+                  {r.hasIndex ? " · has TOPICS.md" : ""}
                 </div>
               </div>
               <button

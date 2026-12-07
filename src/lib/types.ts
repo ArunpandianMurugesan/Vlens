@@ -196,7 +196,7 @@ export interface MemoryStatus {
   installed: boolean; // all three hooks are in ~/.claude/settings.json and on
   paused: boolean; // one of them was switched off in Settings > Hooks
   python: boolean; // python3 runs (the hooks need it)
-  roots: { root: string; memoryDir: string; exists: boolean; topics: number; hasIndex: boolean }[];
+  roots: { root: string; memoryDir: string; exists: boolean; topics: number; hasIndex: boolean }[]; // hasIndex: TOPICS.md exists
 }
 
 // A CLI session whose process stopped without closing normally (crash, reboot).

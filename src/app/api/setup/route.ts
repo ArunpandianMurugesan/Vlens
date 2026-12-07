@@ -2,10 +2,12 @@ import os from "node:os";
 import { getSettings } from "@/lib/settings";
 import { getSetup } from "@/lib/setup";
 import { openInTerminal } from "@/lib/terminal";
+import { refreshMemoryScript } from "@/lib/topicMemory";
 
 export const dynamic = "force-dynamic";
 
 export async function GET() {
+  void refreshMemoryScript(); // the app just opened: keep the topic-memory hook script in step with this version
   return Response.json(await getSetup());
 }
 

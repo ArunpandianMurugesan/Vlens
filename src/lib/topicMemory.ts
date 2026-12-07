@@ -40,8 +40,18 @@ const quote = (s: string) => `'${s.replace(/'/g, `'\\''`)}'`;
 const hookCommand = () => `python3 -I ${quote(SCRIPT)} ${quote(CONFIG_FILE)} ${TAG}`;
 
 // The hooks run python3. On a Mac without the command line tools, /usr/bin/python3
-// opens an install dialog, which would pop up on every prompt, so check first.
+// is a stub that opens an install dialog, which would pop up on every prompt. Running
+// it to check would open that dialog too, so on a Mac look before running it.
 async function pythonOk(): Promise<boolean> {
+  if (process.platform === "darwin") {
+    const where = await run("/bin/sh", ["-c", "command -v python3"], { timeout: 5000 }).then(
+      (r) => r.stdout.trim(),
+      () => "",
+    );
+    if (!where) return false;
+    if (where === "/usr/bin/python3" && !(await run("xcode-select", ["-p"], { timeout: 5000 }).then(() => true, () => false)))
+      return false;
+  }
   try {
     await run("python3", ["-c", "print(1)"], { timeout: 5000 });
     return true;
@@ -54,10 +64,26 @@ async function managedHooks() {
   return (await listHooks()).hooks.filter((h) => h.managedBy === MANAGED);
 }
 
-async function install() {
+async function copyScript() {
   await fs.mkdir(path.dirname(SCRIPT), { recursive: true });
   await fs.copyFile(SOURCE, SCRIPT);
   await fs.chmod(SCRIPT, 0o755);
+}
+
+// The hooks run a copy of the script, so after a Vlens update the copy can be
+// older than the app. Called when the app opens: refreshes the copy if it is
+// installed and differs. Never installs it.
+export async function refreshMemoryScript(): Promise<void> {
+  try {
+    const [have, want] = await Promise.all([fs.readFile(SCRIPT, "utf8"), fs.readFile(SOURCE, "utf8")]);
+    if (have !== want) await copyScript();
+  } catch {
+    // Not installed, or the source is missing: nothing to refresh.
+  }
+}
+
+async function install() {
+  await copyScript();
   const cmd = hookCommand();
   const have = await managedHooks();
   // A hook from an older install (another path): replace it.
@@ -83,7 +109,7 @@ export async function getMemoryStatus(): Promise<MemoryStatus> {
         memoryDir,
         exists: await fs.stat(root).then((s) => s.isDirectory(), () => false),
         topics: files.filter((f) => /^topic-.+\.md$/.test(f)).length,
-        hasIndex: files.includes("MEMORY.md"),
+        hasIndex: files.includes("TOPICS.md"),
       };
     }),
   );
@@ -106,7 +132,9 @@ export async function updateMemoryConfig(patch: Partial<MemoryConfig>): Promise<
   }
   const next = { ...(await getMemoryConfig()) };
   if (typeof patch.enabled === "boolean") next.enabled = patch.enabled;
-  if (patch.roots) next.roots = [...new Set(patch.roots.map((r) => path.resolve(r)))];
+  // Stored with symlinks resolved: the hook script matches the session's real path
+  // and names the memory folder after it, so the folder shown here must match.
+  if (patch.roots) next.roots = [...new Set(await Promise.all(patch.roots.map((r) => fs.realpath(r))))];
   if (typeof patch.timestamps === "boolean") next.timestamps = patch.timestamps;
   if (typeof patch.checkpointOnCompact === "boolean") next.checkpointOnCompact = patch.checkpointOnCompact;
 
