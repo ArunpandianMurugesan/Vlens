@@ -183,6 +183,22 @@ export interface Settings {
   provider?: "claude-code" | "codex" | "opencode" | "cursor"; // the AI agent Vlens drives (lib/providers); unset = Claude Code
 }
 
+// Topic memory (lib/topicMemory): one memory file per long-running topic, entries timestamped.
+export interface MemoryConfig {
+  enabled: boolean;
+  roots: string[]; // workspace folders it applies to (and their subfolders)
+  timestamps: boolean; // stamp entries with date, time and session id
+  checkpointOnCompact: boolean; // keep unsaved decisions through a compaction, then write them
+}
+
+export interface MemoryStatus {
+  config: MemoryConfig;
+  installed: boolean; // all three hooks are in ~/.claude/settings.json and on
+  paused: boolean; // one of them was switched off in Settings > Hooks
+  python: boolean; // python3 runs (the hooks need it)
+  roots: { root: string; memoryDir: string; exists: boolean; topics: number; hasIndex: boolean }[];
+}
+
 // A CLI session whose process stopped without closing normally (crash, reboot).
 export interface CrashedSession {
   key: string;

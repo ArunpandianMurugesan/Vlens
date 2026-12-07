@@ -4,11 +4,13 @@ import {
   ArrowLeft,
   BrainCircuit,
   Bell,
+  BookMarked,
   ChevronRight,
   Cpu,
   Download,
   ExternalLink,
   FileText,
+  FolderPlus,
   GitBranch,
   Info,
   Network,
@@ -31,7 +33,8 @@ import { type ReactNode, useCallback, useEffect, useState } from "react";
 import type { TreeChat } from "@/hooks/useTreeChat";
 import { MODELS } from "@/lib/models";
 import { askNotificationPermission, notificationPermission, notify } from "@/lib/notify";
-import type { Account, HookEntry, McpServer, SetupStatus, Settings, Skill, UpdateInfo } from "@/lib/types";
+import { chooseFolder } from "@/lib/chooseFolder";
+import type { Account, HookEntry, McpServer, MemoryConfig, MemoryStatus, SetupStatus, Settings, Skill, UpdateInfo } from "@/lib/types";
 import { MermaidBlock } from "./Mermaid";
 import { WhiteboardBlock } from "./Whiteboard";
 import { TermProfileSettings } from "./TermProfileSettings";
@@ -450,6 +453,98 @@ function NotifySection({ settings, save }: { settings: Settings; save: (p: Parti
           </button>
         ) : null}
       </Row>
+    </Section>
+  );
+}
+
+// ── Topic memory ───────────────────────────────────────────────────────────
+
+function MemorySection() {
+  const [st, setSt] = useState<MemoryStatus | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState<string | null>(null);
+  const load = useCallback(() => fetch("/api/memory").then((r) => r.json()).then(setSt), []);
+  useEffect(() => void load(), [load]);
+
+  const save = async (patch: Partial<MemoryConfig>) => {
+    setBusy(true);
+    setErr(null);
+    try {
+      const res = await fetch("/api/memory", { method: "PATCH", headers: { "Content-Type": "application/json" }, body: JSON.stringify(patch) });
+      const d = await res.json();
+      if (!res.ok) throw new Error(d?.error ?? res.statusText);
+      setSt(d);
+    } catch (e) {
+      setErr((e as Error).message);
+    }
+    setBusy(false);
+  };
+
+  const addRoot = async () => {
+    const p = await chooseFolder(null).catch((e: Error) => (setErr(e.message), null));
+    if (p && st && !st.config.roots.includes(p)) await save({ roots: [...st.config.roots, p] });
+  };
+
+  if (!st) return <Loader2 size={16} className="animate-spin text-muted" />;
+  const c = st.config;
+  return (
+    <Section
+      icon={BookMarked}
+      title="Topic memory"
+      hint="For work that runs over many sessions or many days. Claude keeps one memory file per topic (a feature, an investigation), loads the right one when a session starts, and stamps every decision and finding with when and in which session it was discussed. Applies to terminal sessions too, but only inside the folders below."
+      action={<button className={btn} onClick={() => load()} aria-label="Check again"><RefreshCw size={12} /></button>}
+    >
+      <Row
+        label="Topic memory"
+        hint={
+          !st.python
+            ? "Needs python3. Install the Xcode command line tools (xcode-select --install)."
+            : st.paused
+              ? "Paused in Settings → Hooks. Switch its hooks back on there."
+              : c.enabled && st.installed
+                ? "On: three hooks in ~/.claude/settings.json, marked vlens-memory."
+                : c.enabled
+                  ? "Add a workspace folder to start."
+                  : "Off."
+        }
+      >
+        <Toggle label="Topic memory" on={c.enabled} onChange={(v) => void save({ enabled: v })} />
+      </Row>
+      <Row label="Workspace folders" hint="Sessions started here or in any subfolder share one memory, so a session opened in a single repo still sees the whole workspace's topics.">
+        <button className={btn} onClick={addRoot} disabled={busy}>
+          <FolderPlus size={12} /> Add folder
+        </button>
+      </Row>
+      {st.roots.length > 0 && (
+        <ul className="mb-3 space-y-1.5">
+          {st.roots.map((r) => (
+            <li key={r.root} className="flex items-center gap-3 rounded-lg border border-line px-3 py-2 text-sm">
+              <div className="min-w-0 flex-1">
+                <div className="truncate font-mono text-xs">{r.root}</div>
+                <div className="text-xs text-muted">
+                  {!r.exists ? "Folder not found" : r.topics ? `${r.topics} topic${r.topics === 1 ? "" : "s"}` : "No topics yet"}
+                  {r.hasIndex ? " · has MEMORY.md" : ""}
+                </div>
+              </div>
+              <button
+                className={btn}
+                disabled={busy}
+                aria-label={`Remove ${r.root}`}
+                onClick={() => void save({ roots: c.roots.filter((x) => x !== r.root) })}
+              >
+                <Trash2 size={12} />
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
+      <Row label="Timestamp entries" hint="Each entry starts with [date time · session id]. The time comes from a hook on every prompt, so sessions that stay open for days still stamp the real time.">
+        <Toggle label="Timestamp entries" on={c.timestamps} onChange={(v) => void save({ timestamps: v })} />
+      </Row>
+      <Row label="Checkpoint on compact" hint="Before a long session is summarized, the summary keeps unsaved decisions; right after, Claude writes them to the topic file.">
+        <Toggle label="Checkpoint on compact" on={c.checkpointOnCompact} onChange={(v) => void save({ checkpointOnCompact: v })} />
+      </Row>
+      <Err msg={err} />
     </Section>
   );
 }
@@ -1322,7 +1417,7 @@ function AboutSection() {
 
 // ── Page ───────────────────────────────────────────────────────────────────
 
-type CardId = "appearance" | "account" | "github" | "agent" | "model" | "diagrams" | "restore" | "notify" | "skills" | "hooks" | "mcp" | "about";
+type CardId = "appearance" | "account" | "github" | "agent" | "model" | "diagrams" | "restore" | "notify" | "memory" | "skills" | "hooks" | "mcp" | "about";
 
 // One card per settings page. The page opens on its own, so nothing is a long scroll.
 const CARDS: { id: CardId; icon: typeof User; title: string; hint: string }[] = [
@@ -1332,6 +1427,7 @@ const CARDS: { id: CardId; icon: typeof User; title: string; hint: string }[] = 
   { id: "model", icon: Cpu, title: "Model", hint: "The default model for replies and new sessions." },
   { id: "appearance", icon: Palette, title: "Appearance", hint: "Light or dark, the accent colour and terminal profiles." },
   { id: "notify", icon: Bell, title: "Notifications", hint: "When Claude needs you or finishes." },
+  { id: "memory", icon: BookMarked, title: "Topic memory", hint: "One memory per long-running topic, every entry timestamped." },
   { id: "skills", icon: Wand2, title: "Skills", hint: "Your skills and each project's. Create, edit, switch off." },
   { id: "hooks", icon: Webhook, title: "Hooks", hint: "Commands Claude runs on events. Add, edit, pause." },
   { id: "mcp", icon: Plug, title: "Connectors (MCP)", hint: "Add servers, sign in, see their status." },
@@ -1379,6 +1475,8 @@ export function SettingsView({ chat, onBack, initial }: { chat: TreeChat; onBack
         return needs((s) => <RestoreSection chat={chat} settings={s} save={saveSettings} />);
       case "notify":
         return needs((s) => <NotifySection settings={s} save={saveSettings} />);
+      case "memory":
+        return <MemorySection />;
       case "skills":
         return <SkillsSection chat={chat} />;
       case "hooks":
